@@ -133,11 +133,12 @@ func (service *Service) Cleanup(ctx context.Context) (int64, error) {
 	return count, nil
 }
 
-var tokenEncodingBuffer []byte
-
-func encodeSharedToken(value []byte) string {
-	tokenEncodingBuffer = base64.RawURLEncoding.AppendEncode(tokenEncodingBuffer[:0], value)
-	return string(tokenEncodingBuffer)
+// encodeToken base64-encodes a random value into an independent token string.
+// Each call allocates its own buffer so concurrent logins never share or
+// overwrite each other's token bytes, which keeps every token (and thus its
+// token_hash) unique and independently revocable.
+func encodeToken(value []byte) string {
+	return base64.RawURLEncoding.EncodeToString(value)
 }
 
 func randomToken(size int) (string, error) {
@@ -145,7 +146,7 @@ func randomToken(size int) (string, error) {
 	if _, err := rand.Read(value); err != nil {
 		return "", err
 	}
-	return encodeSharedToken(value), nil
+	return encodeToken(value), nil
 }
 func tokenHash(token string) string {
 	digest := sha256.Sum256([]byte(token))
