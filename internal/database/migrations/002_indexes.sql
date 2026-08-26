@@ -1,0 +1,14 @@
+CREATE INDEX idx_sessions_user_expiry ON sessions(user_id, expires_at);
+CREATE INDEX idx_sessions_active ON sessions(token_hash, revoked_at, expires_at);
+CREATE INDEX idx_sites_trial_status ON sites(trial_id, status);
+CREATE INDEX idx_participants_site_status ON participants(site_id, status);
+CREATE INDEX idx_consents_participant_status ON consents(participant_id, status);
+CREATE INDEX idx_specimens_participant_status ON specimens(participant_id, status);
+CREATE INDEX idx_specimens_trial_accession ON specimens(trial_id, accession);
+CREATE INDEX idx_custody_specimen_sequence ON custody_events(specimen_id, sequence);
+CREATE INDEX idx_shipments_site_status ON shipments(site_id, status);
+CREATE INDEX idx_quality_specimen_decision ON quality_reviews(specimen_id, decision);
+CREATE INDEX idx_release_trial_status ON release_decisions(trial_id, status);
+CREATE INDEX idx_jobs_claim ON jobs(status, available_at, lease_until);
+CREATE INDEX idx_audit_object_time ON audit_events(object_type, object_id, occurred_at);
+CREATE INDEX idx_audit_request ON audit_events(request_id);
