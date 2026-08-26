@@ -36,7 +36,7 @@ func New(database *database.Database, source clock.Clock, config Config) (*Worke
 	if config.Logger == nil {
 		config.Logger = slog.Default()
 	}
-	config.Handlers = borrowHandlers(config.Handlers)
+	config.Handlers = cloneHandlers(config.Handlers)
 	return &Worker{database: database, clock: source, config: config}, nil
 }
 

@@ -13,11 +13,16 @@ import (
 	"github.com/vance1852/novatrial-control-plane/internal/ids"
 )
 
-func borrowHandlers(handlers map[string]Handler) map[string]Handler {
-	if handlers == nil {
-		return map[string]Handler{}
+// cloneHandlers returns a handler registry owned solely by the worker. It
+// copies the supplied map so that later mutation of the caller's map (deleting,
+// overwriting, or adding entries) cannot alter the registry a running worker
+// dispatches from.
+func cloneHandlers(handlers map[string]Handler) map[string]Handler {
+	owned := make(map[string]Handler, len(handlers))
+	for kind, handler := range handlers {
+		owned[kind] = handler
 	}
-	return handlers
+	return owned
 }
 
 func Schedule(ctx context.Context, database *database.Database, kind, aggregateID string, payload []byte, maxAttempts int, now time.Time) error {
