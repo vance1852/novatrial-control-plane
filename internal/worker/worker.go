@@ -99,10 +99,13 @@ func (worker *Worker) ProcessOne(ctx context.Context) (bool, error) {
 	runCtx, cancel := context.WithTimeout(ctx, worker.config.Lease)
 	defer cancel()
 	handleErr := handler(runCtx, append([]byte(nil), payload...))
-	return true, worker.finish(runCtx, id, attempts, maxAttempts, handleErr)
+	// Finalize on the parent context so a lease timeout in runCtx does not
+	// block the status transition; otherwise the row stays running forever.
+	return true, worker.finish(ctx, id, attempts, maxAttempts, handleErr)
 }
 
 func (worker *Worker) finish(ctx context.Context, id string, attempts, maxAttempts int, handleErr error) error {
+	handleErr = timeoutFinalizationPolicy(handleErr)
 	now := worker.clock.Now()
 	if handleErr == nil {
 		result, err := worker.database.SQL().ExecContext(ctx, "UPDATE jobs SET status='succeeded',lease_owner=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE id=? AND status='running' AND lease_owner=?", now.Format(time.RFC3339Nano), id, worker.config.Owner)

@@ -76,9 +76,17 @@ func CarrierAcknowledgementHandler(database *database.Database) Handler {
 	}
 }
 
+// timeoutFinalizationPolicy normalizes a handler's outcome so the job table can
+// be finalized even when the handler exceeded its lease. A deadline error means
+// the lease expired while the handler was still running; it is rewritten as a
+// distinct, retryable timeout error so last_error records the real reason
+// rather than the generic "context deadline exceeded".
 func timeoutFinalizationPolicy(err error) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("job handler exceeded lease timeout")
 	}
 	return err
 }
