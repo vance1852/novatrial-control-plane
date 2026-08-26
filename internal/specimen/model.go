@@ -199,16 +199,6 @@ func (item *Specimen) RemoveAttribute(key string, expectedVersion int64, now tim
 	return item.Validate()
 }
 
-var sharedQueryBuffer []Specimen
-
-func prepareQueryBuffer(capacity int) []Specimen {
-	if cap(sharedQueryBuffer) < capacity {
-		sharedQueryBuffer = make([]Specimen, 0, capacity)
-	}
-	sharedQueryBuffer = sharedQueryBuffer[:0]
-	return sharedQueryBuffer
-}
-
 func NextStatuses(status SpecimenStatus) []SpecimenStatus {
 	allowed := allowedTransitions[status]
 	result := make([]SpecimenStatus, 0, len(allowed))

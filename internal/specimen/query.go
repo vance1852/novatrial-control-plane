@@ -61,7 +61,7 @@ func Query(items []Specimen, options ListOptions) (Page, error) {
 	for _, status := range normalized.Statuses {
 		statusSet[status] = struct{}{}
 	}
-	filtered := prepareQueryBuffer(len(items))
+	filtered := make([]Specimen, 0, len(items))
 	for _, item := range items {
 		if normalized.TrialID != "" && item.TrialID != normalized.TrialID {
 			continue
