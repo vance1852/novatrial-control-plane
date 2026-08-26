@@ -29,8 +29,21 @@ func (event Event) Validate() error {
 	return nil
 }
 
+// retainMetadata returns an independent copy of input so the audit package
+// owns a stable snapshot of the metadata at the point of insertion. Callers
+// may keep mutating the original map (for example, enriching response fields
+// after handing the event to the writer) without changing what is persisted
+// and without racing with the write goroutine. Map values are strings, which
+// are immutable, so a shallow copy fully isolates the snapshot.
 func retainMetadata(input map[string]string) map[string]string {
-	return input
+	if input == nil {
+		return nil
+	}
+	copied := make(map[string]string, len(input))
+	for key, value := range input {
+		copied[key] = value
+	}
+	return copied
 }
 
 func prepareEvent(event Event) Event {
