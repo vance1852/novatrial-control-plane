@@ -1,0 +1,45 @@
+package audit
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+type Event struct {
+	ID, ActorID, Action, ObjectType, ObjectID, Result, RequestID string
+	Metadata                                                     map[string]string
+	OccurredAt                                                   time.Time
+}
+
+func (event Event) Validate() error {
+	values := map[string]string{"id": event.ID, "actor_id": event.ActorID, "action": event.Action, "object_type": event.ObjectType, "object_id": event.ObjectID, "result": event.Result, "request_id": event.RequestID}
+	for name, value := range values {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("%s is required", name)
+		}
+	}
+	if event.OccurredAt.IsZero() {
+		return errors.New("occurred_at is required")
+	}
+	return nil
+}
+
+func Insert(ctx context.Context, tx *sql.Tx, event Event) error {
+	if err := event.Validate(); err != nil {
+		return err
+	}
+	metadata, err := json.Marshal(event.Metadata)
+	if err != nil {
+		return fmt.Errorf("marshal audit metadata: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO audit_events(id, actor_id, action, object_type, object_id, result, request_id, metadata_json, occurred_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, event.ID, event.ActorID, event.Action, event.ObjectType, event.ObjectID, event.Result, event.RequestID, string(metadata), event.OccurredAt.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return fmt.Errorf("insert audit event: %w", err)
+	}
+	return nil
+}
