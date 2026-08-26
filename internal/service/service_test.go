@@ -163,3 +163,50 @@ func TestSpecimenShipmentAndQualityWorkflow(t *testing.T) {
 		t.Fatalf("in-transit specimen should not be reviewable: %v", err)
 	}
 }
+
+func TestReleaseVoteRetryAfterPreconditionFailure(t *testing.T) {
+	fixture := newFixture(t)
+	defer fixture.close()
+	fixture.seedUsers(t)
+	trial, site := fixture.activeTrialAndSite(t, 2)
+	ctx := context.Background()
+	enrollment, err := fixture.service.Enroll(ctx, fixture.manager, EnrollInput{TrialID: trial.ID, SiteID: site.ID, ScreeningCode: "SCREEN-1", ConsentVersion: "v1", IdempotencyKey: "key", RequestID: "enroll"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	specimen, err := fixture.service.CollectSpecimen(ctx, fixture.manager, CollectSpecimenInput{TrialID: trial.ID, ParticipantID: enrollment.ParticipantID, Accession: "ACC-1", SpecimenType: "plasma", Custodian: site.ID, RequestID: "collect", CollectedAt: fixture.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseID, err := fixture.service.CreateRelease(ctx, fixture.reviewer, trial.ID, "cohort-1", "create-release", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewerTwo := auth.Principal{UserID: "reviewer-2", Email: "reviewer-2@test", Role: auth.RoleQualityReviewer, SessionID: "r2", ExpiresAt: fixture.now.Add(time.Hour)}
+	if err := fixture.service.VoteRelease(ctx, fixture.reviewer, ReleaseVoteInput{ReleaseID: releaseID, Vote: "approve", Rationale: "looks good", RequestID: "vote-1", ExpectedVersion: 1}); err != nil {
+		t.Fatalf("first reviewer approve: %v", err)
+	}
+	// Specimen has no terminal quality decision yet, so the second approval must
+	// be rejected by the precondition without leaving a vote behind.
+	if err := fixture.service.VoteRelease(ctx, reviewerTwo, ReleaseVoteInput{ReleaseID: releaseID, Vote: "approve", Rationale: "looks good", RequestID: "vote-2", ExpectedVersion: 2}); !apperr.IsCode(err, apperr.CodePrecondition) {
+		t.Fatalf("expected precondition failure while specimens are unresolved: %v", err)
+	}
+	var votes int
+	fixture.database.SQL().QueryRow("SELECT COUNT(*) FROM release_votes WHERE release_id=? AND reviewer_id=?", releaseID, reviewerTwo.UserID).Scan(&votes)
+	if votes != 0 {
+		t.Fatalf("failed approval left a vote behind: %d", votes)
+	}
+	// Complete the outstanding specimen quality decision, then retry the same
+	// reviewer's approval: it must succeed now that the precondition is restored.
+	if err := fixture.service.DecideQuality(ctx, fixture.reviewer, QualityDecisionInput{SpecimenID: specimen.ID, Decision: "accepted", Rationale: "validated", RequestID: "quality", ExpectedSpecimenVersion: specimen.Version}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.service.VoteRelease(ctx, reviewerTwo, ReleaseVoteInput{ReleaseID: releaseID, Vote: "approve", Rationale: "looks good", RequestID: "vote-2-retry", ExpectedVersion: 2}); err != nil {
+		t.Fatalf("retry after precondition restored failed: %v", err)
+	}
+	var status string
+	fixture.database.SQL().QueryRow("SELECT status FROM release_decisions WHERE id=?", releaseID).Scan(&status)
+	if status != "approved" {
+		t.Fatalf("expected release approved after retry, got %q", status)
+	}
+}

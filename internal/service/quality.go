@@ -99,9 +99,6 @@ func (service *Service) VoteRelease(ctx context.Context, principal auth.Principa
 		return apperr.New(apperr.CodeInvalid, "release vote is invalid")
 	}
 	now := service.clock.Now()
-	if err := releaseflow.RecordVote(ctx, service.database, input.ReleaseID, principal.UserID, input.Vote, input.Rationale, now); err != nil {
-		return apperr.Wrap(apperr.CodeConflict, "reviewer already voted", err)
-	}
 	return service.database.WithinTx(ctx, nil, func(ctx context.Context, tx *sql.Tx) error {
 		var trialID, status string
 		var requiredVotes int
@@ -115,6 +112,9 @@ func (service *Service) VoteRelease(ctx context.Context, principal auth.Principa
 		}
 		if status != "pending" || version != input.ExpectedVersion {
 			return apperr.New(apperr.CodeConflict, "release state or version changed")
+		}
+		if err := releaseflow.RecordVote(ctx, tx, input.ReleaseID, principal.UserID, input.Vote, input.Rationale, now); err != nil {
+			return apperr.Wrap(apperr.CodeConflict, "reviewer already voted", err)
 		}
 		var approvals, blocks int
 		if err := tx.QueryRowContext(ctx, "SELECT SUM(CASE WHEN vote='approve' THEN 1 ELSE 0 END), SUM(CASE WHEN vote='block' THEN 1 ELSE 0 END) FROM release_votes WHERE release_id=?", input.ReleaseID).Scan(&approvals, &blocks); err != nil {
