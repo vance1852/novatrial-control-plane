@@ -64,7 +64,10 @@ func (service *Service) CollectSpecimen(ctx context.Context, principal auth.Prin
 	}
 	id, _ := ids.New("specimen")
 	specimen := Specimen{ID: id, TrialID: trialID, ParticipantID: participantID, Accession: accession, SpecimenType: typeName, Status: "available", CurrentCustodian: custodian, Version: 1, CollectedAt: input.CollectedAt, CreatedAt: now, UpdatedAt: now}
-	err = service.database.WithinTx(operationContext(ctx), nil, func(ctx context.Context, tx *sql.Tx) error {
+	err = service.database.WithinTx(ctx, nil, func(ctx context.Context, tx *sql.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var participantStatus string
 		var consentCount int
 		err := tx.QueryRowContext(ctx, "SELECT status FROM participants WHERE id=? AND trial_id=?", participantID, trialID).Scan(&participantStatus)
@@ -96,7 +99,7 @@ func (service *Service) CollectSpecimen(ctx context.Context, principal auth.Prin
 		return audit.Insert(ctx, tx, audit.Event{ID: auditID, ActorID: principal.UserID, Action: "specimen.collected", ObjectType: "specimen", ObjectID: id, Result: "success", RequestID: requestID, Metadata: map[string]string{"accession": accession}, OccurredAt: now})
 	})
 	if err != nil {
-		return Specimen{}, err
+		return Specimen{}, contextCause(ctx, err)
 	}
 	return specimen, nil
 }

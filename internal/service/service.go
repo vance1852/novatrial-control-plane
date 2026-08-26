@@ -73,13 +73,6 @@ func rollbackError(operation string, err error) error {
 	return apperr.Wrap(apperr.CodeInternal, operation, err)
 }
 
-func operationContext(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-	return context.WithoutCancel(ctx)
-}
-
 func contextCause(ctx context.Context, err error) error {
 	if cause := ctx.Err(); cause != nil {
 		return cause

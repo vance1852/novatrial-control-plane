@@ -163,3 +163,32 @@ func TestSpecimenShipmentAndQualityWorkflow(t *testing.T) {
 		t.Fatalf("in-transit specimen should not be reviewable: %v", err)
 	}
 }
+
+func TestCollectSpecimenRespectsCancellation(t *testing.T) {
+	fixture := newFixture(t)
+	defer fixture.close()
+	fixture.seedUsers(t)
+	trial, site := fixture.activeTrialAndSite(t, 2)
+	enrollment, err := fixture.service.Enroll(context.Background(), fixture.manager, EnrollInput{TrialID: trial.ID, SiteID: site.ID, ScreeningCode: "SCREEN-1", ConsentVersion: "v1", IdempotencyKey: "key", RequestID: "enroll"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = fixture.service.CollectSpecimen(ctx, fixture.manager, CollectSpecimenInput{TrialID: trial.ID, ParticipantID: enrollment.ParticipantID, Accession: "ACC-CANCELLED", SpecimenType: "plasma", Custodian: site.ID, RequestID: "collect", CollectedAt: fixture.now})
+	if !apperr.IsCode(err, apperr.CodeCancelled) {
+		t.Fatalf("expected cancelled error, got %v", err)
+	}
+	var specimens, custodyEvents, audits int
+	fixture.database.SQL().QueryRow("SELECT COUNT(*) FROM specimens WHERE accession='ACC-CANCELLED'").Scan(&specimens)
+	fixture.database.SQL().QueryRow("SELECT COUNT(*) FROM custody_events").Scan(&custodyEvents)
+	fixture.database.SQL().QueryRow("SELECT COUNT(*) FROM audit_events WHERE action='specimen.collected'").Scan(&audits)
+	if specimens != 0 || custodyEvents != 0 || audits != 0 {
+		t.Fatalf("cancelled collection persisted data: specimens=%d custody_events=%d audits=%d", specimens, custodyEvents, audits)
+	}
+	_, err = fixture.service.CollectSpecimen(context.Background(), fixture.manager, CollectSpecimenInput{TrialID: trial.ID, ParticipantID: enrollment.ParticipantID, Accession: "ACC-CANCELLED", SpecimenType: "plasma", Custodian: site.ID, RequestID: "collect", CollectedAt: fixture.now})
+	if err != nil {
+		t.Fatalf("resubmitting after cancellation should succeed, got %v", err)
+	}
+}
+
