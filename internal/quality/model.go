@@ -186,16 +186,6 @@ func (item *Review) RemoveAttribute(key string, expectedVersion int64, now time.
 	return item.Validate()
 }
 
-var sharedQueryBuffer []Review
-
-func prepareQueryBuffer(capacity int) []Review {
-	if cap(sharedQueryBuffer) < capacity {
-		sharedQueryBuffer = make([]Review, 0, capacity)
-	}
-	sharedQueryBuffer = sharedQueryBuffer[:0]
-	return sharedQueryBuffer
-}
-
 func NextStatuses(status ReviewStatus) []ReviewStatus {
 	allowed := allowedTransitions[status]
 	result := make([]ReviewStatus, 0, len(allowed))
