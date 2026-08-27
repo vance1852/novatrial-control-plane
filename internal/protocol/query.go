@@ -105,7 +105,15 @@ func Query(items []Protocol, options ListOptions) (Page, error) {
 	if end > total {
 		end = total
 	}
-	return Page{Items: filtered[normalized.Offset:end], Total: total, Limit: normalized.Limit, Offset: normalized.Offset}, nil
+	// filtered aliases the package-level query scratch buffer, so the page
+	// must own its backing array. Without this copy, a later Query call resets
+	// and rewrites the shared buffer, mutating a Page that was already returned
+	// to the caller (e.g. the review-meeting snapshot being overwritten by the
+	// next active-directory search).
+	window := filtered[normalized.Offset:end]
+	pageItems := make([]Protocol, len(window))
+	copy(pageItems, window)
+	return Page{Items: pageItems, Total: total, Limit: normalized.Limit, Offset: normalized.Offset}, nil
 }
 
 type StatusSummary struct {

@@ -137,6 +137,55 @@ func TestProtocolQueryFiltersSortsAndPaginates(t *testing.T) {
 	}
 }
 
+func TestProtocolQueryDoesNotMutateReturnedPage(t *testing.T) {
+	now := fixedTime()
+	drafts := make([]Protocol, 0, 3)
+	for index := 0; index < 3; index++ {
+		item, err := New(string(rune('a'+index)), "trial-1", "owner-1", "REF", ProtocolStatusDraft, now.Add(time.Duration(index)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		drafts = append(drafts, item)
+	}
+	actives := make([]Protocol, 0, 2)
+	for index := 0; index < 2; index++ {
+		item, err := New(string(rune('x'+index)), "trial-1", "owner-1", "REF", ProtocolStatusActive, now.Add(time.Duration(index)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		actives = append(actives, item)
+	}
+
+	snapshot, err := Query(drafts, ListOptions{TrialID: "trial-1", Limit: 50})
+	if err != nil {
+		t.Fatalf("query drafts: %v", err)
+	}
+	if snapshot.Total != 3 || len(snapshot.Items) != 3 {
+		t.Fatalf("unexpected draft snapshot: %+v", snapshot)
+	}
+	for _, item := range snapshot.Items {
+		if item.Status != ProtocolStatusDraft {
+			t.Fatalf("draft snapshot contains %s item", item.Status)
+		}
+	}
+
+	// A second query against a different directory must not rewrite the
+	// already-returned review snapshot, even though both queries share the
+	// package-level scratch buffer.
+	if _, err := Query(actives, ListOptions{TrialID: "trial-1", Limit: 50}); err != nil {
+		t.Fatalf("query actives: %v", err)
+	}
+
+	if snapshot.Total != 3 || len(snapshot.Items) != 3 {
+		t.Fatalf("snapshot mutated by later query: %+v", snapshot)
+	}
+	for _, item := range snapshot.Items {
+		if item.Status != ProtocolStatusDraft {
+			t.Fatalf("review snapshot overwritten: item %q is now %s", item.ID, item.Status)
+		}
+	}
+}
+
 func TestProtocolParseAndNextStatuses(t *testing.T) {
 	status, err := ParseStatus("draft")
 	if err != nil || status != ProtocolStatusDraft {
