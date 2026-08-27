@@ -15,17 +15,15 @@ import (
 
 type Handler func(context.Context, []byte) error
 
-var handlerPayloadBuffer []byte
-
-func prepareHandlerPayload(payload []byte) []byte {
-	handlerPayloadBuffer = append(handlerPayloadBuffer[:0], payload...)
-	return handlerPayloadBuffer
-}
-
-func releaseHandlerPayload() {
-	for index := range handlerPayloadBuffer {
-		handlerPayloadBuffer[index] = 0
-	}
+// clonePayload returns an independent copy of payload that the handler owns
+// exclusively for its entire lifetime. The worker may reuse its read buffer
+// for the next job immediately; the bytes the handler observes never alias
+// state the worker mutates or recycles, so an asynchronous handler always
+// sees the stable shipment_id it was dispatched with.
+func clonePayload(payload []byte) []byte {
+	clone := make([]byte, len(payload))
+	copy(clone, payload)
+	return clone
 }
 
 type Config struct {
@@ -112,9 +110,8 @@ func (worker *Worker) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, worker.config.Lease)
 	defer cancel()
-	handlerPayload := prepareHandlerPayload(payload)
+	handlerPayload := clonePayload(payload)
 	handleErr := handler(runCtx, handlerPayload)
-	releaseHandlerPayload()
 	return true, worker.finish(ctx, id, attempts, maxAttempts, handleErr)
 }
 
