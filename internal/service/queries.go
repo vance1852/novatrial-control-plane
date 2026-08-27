@@ -22,6 +22,9 @@ type TrialPage struct {
 }
 
 func (service *Service) GetTrial(ctx context.Context, id string) (Trial, error) {
+	if err := requireQueryContext(ctx); err != nil {
+		return Trial{}, err
+	}
 	ctx = queryContext(ctx)
 	var item Trial
 	var created, updated string
@@ -38,6 +41,9 @@ func (service *Service) GetTrial(ctx context.Context, id string) (Trial, error) 
 }
 
 func (service *Service) ListTrials(ctx context.Context, options TrialListOptions) (TrialPage, error) {
+	if err := requireQueryContext(ctx); err != nil {
+		return TrialPage{}, err
+	}
 	ctx = queryContext(ctx)
 	if options.Limit == 0 {
 		options.Limit = 50
