@@ -30,7 +30,7 @@ func Authenticate(service Authenticator, next http.Handler) http.Handler {
 }
 
 func RequireRoles(roles ...auth.Role) func(http.Handler) http.Handler {
-	roles = borrowRolePolicy(roles)
+	policy := ownRolePolicy(roles)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			principal, ok := PrincipalFrom(request.Context())
@@ -38,7 +38,7 @@ func RequireRoles(roles ...auth.Role) func(http.Handler) http.Handler {
 				writeUnauthorized(writer, RequestIDFrom(request.Context()))
 				return
 			}
-			for _, role := range roles {
+			for _, role := range policy {
 				if principal.Role == role {
 					next.ServeHTTP(writer, request)
 					return
